@@ -1,0 +1,1142 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Anime Auction</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --surface-2: #f0f2f5;
+      --text: #111318;
+      --muted: #5c6370;
+      --line: #dfe3ea;
+      --accent: #111318;
+      --accent-text: #ffffff;
+      --brand: #0f766e;
+      --brand-soft: #e6f6f4;
+      --s-color: #d97706;
+      --s-bg: #fef3c7;
+      --a-color: #059669;
+      --a-bg: #d1fae5;
+      --b-color: #2563eb;
+      --b-bg: #dbeafe;
+      --c-color: #64748b;
+      --c-bg: #e2e8f0;
+      --danger: #dc2626;
+      --danger-soft: #fee2e2;
+      --shadow: 0 6px 20px rgba(17, 19, 24, 0.06);
+    }
+    html[data-theme="dark"] {
+      --bg: #0f1115;
+      --surface: #171a21;
+      --surface-2: #202530;
+      --text: #f3f5f8;
+      --muted: #98a2b3;
+      --line: #2a303c;
+      --accent: #f3f5f8;
+      --accent-text: #0f1115;
+      --brand: #2dd4bf;
+      --brand-soft: rgba(45, 212, 191, 0.14);
+      --s-color: #f59e0b;
+      --s-bg: rgba(245, 158, 11, 0.16);
+      --a-color: #34d399;
+      --a-bg: rgba(52, 211, 153, 0.16);
+      --b-color: #60a5fa;
+      --b-bg: rgba(96, 165, 250, 0.16);
+      --c-color: #94a3b8;
+      --c-bg: rgba(148, 163, 184, 0.14);
+      --danger: #f87171;
+      --danger-soft: rgba(248, 113, 113, 0.15);
+      --shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      font-size: 14px;
+      line-height: 1.4;
+      min-height: 100dvh;
+      overflow-x: hidden;
+    }
+
+    /* Confetti canvas */
+    #confettiCanvas {
+      position: fixed; inset: 0; width: 100%; height: 100%;
+      pointer-events: none; z-index: 90;
+    }
+
+    /* Top header */
+    header {
+      position: sticky; top: 0; z-index: 30;
+      background: color-mix(in srgb, var(--surface) 88%, transparent);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--line);
+      padding: 12px 16px;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .brand {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 15px; font-weight: 800; letter-spacing: -0.02em;
+    }
+    .brand-dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      background: var(--brand);
+      box-shadow: 0 0 0 4px var(--brand-soft);
+    }
+    .header-actions { display: flex; gap: 6px; align-items: center; }
+    .icon-btn {
+      border: 1px solid var(--line); background: var(--surface); color: var(--text);
+      border-radius: 9px; padding: 6px 10px; font: inherit; font-size: 12px; font-weight: 600;
+      cursor: pointer; transition: transform 0.1s ease, background 0.15s ease, border-color 0.15s ease;
+      display: inline-flex; align-items: center; gap: 4px;
+    }
+    .icon-btn:hover { background: var(--surface-2); }
+    .icon-btn:active { transform: scale(0.95); }
+
+    /* Layout */
+    main { max-width: 920px; margin: 0 auto; padding: 18px 14px 48px; }
+    .view { display: none; animation: fadeUp 0.22s ease; }
+    .view.active { display: block; }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 16px;
+      box-shadow: var(--shadow);
+    }
+    .stack { display: flex; flex-direction: column; gap: 12px; }
+    .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .between { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 640px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    h2 { font-size: 18px; font-weight: 800; letter-spacing: -0.02em; margin: 0; }
+    h3 { font-size: 14px; font-weight: 700; margin: 0; }
+    .sub { color: var(--muted); font-size: 12px; margin: 0; }
+    label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 5px; }
+
+    input[type="text"], input[type="search"] {
+      width: 100%; border: 1px solid var(--line); background: var(--surface-2); color: var(--text);
+      border-radius: 10px; font: inherit; font-size: 15px; padding: 10px 12px; outline: none;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    input:focus { border-color: var(--brand); background: var(--surface); }
+
+    /* Buttons */
+    .btn {
+      border: 1px solid var(--line); background: var(--surface); color: var(--text);
+      border-radius: 10px; padding: 9px 14px; font: inherit; font-size: 13px; font-weight: 600;
+      cursor: pointer; transition: transform 0.08s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .btn:hover:not(:disabled) { background: var(--surface-2); border-color: color-mix(in srgb, var(--text) 25%, var(--line)); }
+    .btn:active:not(:disabled) { transform: scale(0.96); }
+    .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+    .btn.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+    .btn.primary:hover:not(:disabled) { opacity: 0.92; background: var(--accent); }
+    .btn.brand { background: var(--brand); color: #ffffff; border-color: var(--brand); }
+    html[data-theme="dark"] .btn.brand { color: #0b1414; }
+    .btn.brand:hover:not(:disabled) { filter: brightness(1.06); background: var(--brand); }
+    .btn.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+    .btn.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, var(--line)); background: var(--danger-soft); }
+    .btn.sm { padding: 6px 10px; font-size: 12px; border-radius: 8px; }
+    .btn.lg { padding: 12px 18px; font-size: 14px; font-weight: 700; }
+
+    /* Pills & Tier Badges */
+    .pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 4px 9px; border-radius: 999px;
+      font-size: 11px; font-weight: 700; letter-spacing: 0.01em;
+      background: var(--surface-2); color: var(--muted); border: 1px solid var(--line);
+    }
+    .tier-badge {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 24px; height: 22px; padding: 0 7px; border-radius: 999px;
+      font-size: 11px; font-weight: 800; letter-spacing: 0.03em;
+    }
+    .tier-S { background: var(--s-bg); color: var(--s-color); border: 1px solid color-mix(in srgb, var(--s-color) 40%, transparent); }
+    .tier-A { background: var(--a-bg); color: var(--a-color); border: 1px solid color-mix(in srgb, var(--a-color) 40%, transparent); }
+    .tier-B { background: var(--b-bg); color: var(--b-color); border: 1px solid color-mix(in srgb, var(--b-color) 40%, transparent); }
+    .tier-C { background: var(--c-bg); color: var(--c-color); border: 1px solid color-mix(in srgb, var(--c-color) 35%, transparent); }
+
+    /* Live event floating chip */
+    #eventBar {
+      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%) translateY(90px);
+      background: var(--accent); color: var(--accent-text);
+      padding: 9px 16px; border-radius: 999px;
+      font-size: 13px; font-weight: 600;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+      z-index: 80; pointer-events: none;
+      opacity: 0; transition: transform 0.25s cubic-bezier(.22,1,.36,1), opacity 0.22s ease;
+      white-space: nowrap; max-width: 92vw; overflow: hidden; text-overflow: ellipsis;
+    }
+    #eventBar.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+
+    /* Error box */
+    #errBox {
+      display: none; background: var(--danger-soft); color: var(--danger);
+      border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
+      border-radius: 10px; padding: 9px 12px; font-size: 13px; font-weight: 600;
+    }
+
+    /* Lobby slots */
+    .slot {
+      display: flex; align-items: center; justify-content: space-between;
+      border: 1px solid var(--line); background: var(--surface-2);
+      border-radius: 10px; padding: 10px 12px; font-size: 13px; font-weight: 600;
+    }
+    .slot.filled { background: var(--surface); border-color: color-mix(in srgb, var(--brand) 45%, var(--line)); }
+
+    .room-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 24px; font-weight: 800; letter-spacing: 0.14em;
+      color: var(--brand);
+    }
+
+    /* Autocomplete dropdown */
+    .search-wrap { position: relative; }
+    .suggest {
+      position: absolute; top: calc(100% + 5px); left: 0; right: 0;
+      background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.12);
+      z-index: 40; max-height: 240px; overflow-y: auto; display: none;
+    }
+    .suggest.open { display: block; }
+    .suggest-item {
+      padding: 10px 12px; cursor: pointer; display: flex; justify-content: space-between; align-items: center;
+      border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 500;
+    }
+    .suggest-item:last-child { border-bottom: none; }
+    .suggest-item:hover { background: var(--surface-2); }
+
+    /* Players strip during game */
+    .players-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px; }
+    .p-card {
+      background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px;
+      transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .p-card.turn {
+      border-color: var(--brand);
+      box-shadow: 0 0 0 3px var(--brand-soft);
+      transform: translateY(-1px);
+    }
+    .p-top { display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 13px; margin-bottom: 6px; }
+    .p-budget { font-weight: 800; color: var(--brand); }
+    .p-slots { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; margin-bottom: 6px; }
+    .p-pip { height: 5px; border-radius: 99px; background: var(--surface-2); border: 1px solid var(--line); transition: background 0.25s ease; }
+    .p-pip.on { background: var(--brand); border-color: var(--brand); }
+    .p-meta { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); font-weight: 600; }
+
+    /* Number board */
+    .board {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 7px;
+    }
+    @media (min-width: 560px) { .board { grid-template-columns: repeat(10, 1fr); } }
+    .tile {
+      position: relative;
+      aspect-ratio: 1;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--text);
+      border-radius: 10px;
+      font: inherit; font-size: 14px; font-weight: 700;
+      cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+      transition: transform 0.12s cubic-bezier(.22,1,.36,1), border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+    }
+    .tile.hidden:hover:not(:disabled) {
+      transform: translateY(-3px) scale(1.03);
+      border-color: var(--brand);
+      box-shadow: 0 6px 14px rgba(15, 118, 110, 0.16);
+    }
+    .tile.hidden:active:not(:disabled) { transform: scale(0.94); }
+    .tile:disabled { cursor: default; }
+    .tile.hidden:disabled { opacity: 0.65; }
+    .tile.active {
+      background: var(--accent); color: var(--accent-text); border-color: var(--accent);
+      animation: pulse 1.1s infinite ease-in-out;
+    }
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.06); }
+    }
+    .tile.sold { background: var(--brand-soft); border-color: color-mix(in srgb, var(--brand) 38%, transparent); color: var(--brand); font-size: 11px; }
+    .tile.skipped { background: var(--surface-2); color: var(--muted); text-decoration: line-through; opacity: 0.55; }
+    .tile-sub { font-size: 9px; font-weight: 700; opacity: 0.85; line-height: 1; }
+
+    /* My squad strip */
+    .squad-strip {
+      display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px;
+    }
+    @media (max-width: 640px) { .squad-strip { grid-template-columns: repeat(4, 1fr); } }
+    .sq-slot {
+      border: 1px dashed var(--line); background: var(--surface-2);
+      border-radius: 10px; padding: 6px; min-height: 62px;
+      display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center;
+      font-size: 10px; color: var(--muted); gap: 3px;
+    }
+    .sq-slot.filled {
+      border-style: solid; background: var(--surface); border-color: var(--line); color: var(--text);
+      animation: popIn 0.28s cubic-bezier(.22,1,.36,1);
+    }
+    @keyframes popIn {
+      from { transform: scale(0.75); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+    .sq-name { font-weight: 700; font-size: 10px; line-height: 1.15; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sq-pwr { font-weight: 800; font-size: 11px; }
+
+    /* Reveal / Auction Bottom-Sheet Modal */
+    .overlay {
+      position: fixed; inset: 0;
+      background: rgba(10, 12, 16, 0.58);
+      backdrop-filter: blur(4px);
+      display: none; align-items: flex-end; justify-content: center;
+      z-index: 60; padding: 12px;
+    }
+    .overlay.open { display: flex; }
+    @media (min-width: 600px) { .overlay { align-items: center; } }
+    .modal {
+      background: var(--surface); border: 1px solid var(--line);
+      border-radius: 18px; width: 100%; max-width: 460px;
+      padding: 18px; box-shadow: 0 24px 60px rgba(0,0,0,0.3);
+      animation: sheetUp 0.26s cubic-bezier(.22,1,.36,1);
+    }
+    @keyframes sheetUp {
+      from { opacity: 0; transform: translateY(28px) scale(0.96); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .modal.tier-glow-S { border-color: var(--s-color); box-shadow: 0 0 0 3px var(--s-bg), 0 24px 60px rgba(0,0,0,0.3); }
+
+    .char-top { display: flex; gap: 14px; align-items: center; }
+    .avatar {
+      width: 82px; height: 106px; border-radius: 12px;
+      border: 1px solid var(--line); background: var(--surface-2);
+      object-fit: cover; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 28px; font-weight: 800; color: var(--muted);
+    }
+    .char-name { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; margin-top: 4px; }
+
+    /* Power meter bar */
+    .pwr-meter-wrap { margin-top: 12px; }
+    .pwr-label { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; margin-bottom: 5px; }
+    .pwr-track {
+      height: 10px; border-radius: 99px; background: var(--surface-2);
+      overflow: hidden; border: 1px solid var(--line);
+    }
+    .pwr-fill {
+      height: 100%; width: 0%; border-radius: 99px;
+      transition: width 0.65s cubic-bezier(.22,1,.36,1);
+      background: var(--brand);
+    }
+    .pwr-fill.S { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+    .pwr-fill.A { background: linear-gradient(90deg, #059669, #34d399); }
+    .pwr-fill.B { background: linear-gradient(90deg, #2563eb, #60a5fa); }
+    .pwr-fill.C { background: linear-gradient(90deg, #64748b, #94a3b8); }
+
+    .stats-row {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px;
+    }
+    .stat-box {
+      background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px;
+      padding: 10px 12px; text-align: center;
+    }
+    .stat-box span { display: block; font-size: 11px; font-weight: 600; color: var(--muted); }
+    .stat-box strong { display: block; font-size: 20px; font-weight: 800; margin-top: 2px; }
+
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .actions .btn { flex: 1 1 28%; }
+
+    /* Results */
+    .rank-row {
+      display: flex; justify-content: space-between; align-items: center;
+      border: 1px solid var(--line); background: var(--surface);
+      border-radius: 12px; padding: 12px 14px; font-weight: 700;
+    }
+    .rank-row.winner {
+      border-color: var(--s-color); background: var(--s-bg);
+    }
+    .res-chip {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 4px 8px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      background: var(--surface-2); border: 1px solid var(--line); margin: 3px 3px 0 0;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="confettiCanvas"></canvas>
+
+  <header>
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span>ANIME AUCTION</span>
+    </div>
+    <div class="header-actions">
+      <button id="soundBtn" class="icon-btn" title="Toggle sound">🔊 Sound</button>
+      <button id="themeBtn" class="icon-btn" title="Toggle theme">Dark</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="errBox" class="stack" style="margin-bottom:12px"></div>
+
+    <!-- HOME -->
+    <section id="viewHome" class="view active">
+      <div class="stack" style="gap:14px">
+        <div class="card between">
+          <div>
+            <h2>Draft 7 legends. Outbid rivals.</h2>
+            <p class="sub" style="margin-top:3px">15 characters per player on the board · Take up to 7 · $40 budget · Anime /100 power scale</p>
+          </div>
+          <div class="row">
+            <span class="pill">7/15 per player</span>
+            <span class="pill">$40 start</span>
+            <span class="pill">3 skips</span>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card stack">
+            <div>
+              <h2>Create Room</h2>
+              <p class="sub">Pick size &amp; share your 6-letter code</p>
+            </div>
+            <div>
+              <label for="hostName">Your Name</label>
+              <input id="hostName" type="text" maxlength="16" placeholder="e.g. Ichigo" />
+            </div>
+            <div>
+              <label>Players · Board Pool (15 each)</label>
+              <div class="row" id="sizeBtns">
+                <button data-size="2" class="btn active">2P · 30</button>
+                <button data-size="3" class="btn">3P · 45</button>
+                <button data-size="4" class="btn">4P · 60</button>
+              </div>
+            </div>
+            <button id="createBtn" class="btn brand lg">Create Room</button>
+            <button id="randomBtn" class="btn">Random Match (Real Players)</button>
+          </div>
+
+          <div class="card stack">
+            <div>
+              <h2>Join Room</h2>
+              <p class="sub">Room code only — no passcode needed</p>
+            </div>
+            <div>
+              <label for="joinName">Your Name</label>
+              <input id="joinName" type="text" maxlength="16" placeholder="e.g. Aizen" />
+            </div>
+            <div>
+              <label for="joinCode">Room Code</label>
+              <input id="joinCode" type="text" maxlength="6" placeholder="ABC123" style="text-transform:uppercase; font-family:ui-monospace,monospace; letter-spacing:0.12em; font-weight:700" />
+            </div>
+            <button id="joinBtn" class="btn primary lg">Join Room</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- LOBBY -->
+    <section id="viewLobby" class="view">
+      <div class="stack">
+        <div class="card between">
+          <div>
+            <p class="sub">Room Code</p>
+            <div id="lobbyCode" class="room-code">------</div>
+          </div>
+          <div class="row">
+            <button id="copyCodeBtn" class="btn sm">Copy Code</button>
+            <button id="copyLinkBtn" class="btn sm">Copy Link</button>
+            <button id="leaveLobbyBtn" class="btn sm danger">Leave</button>
+          </div>
+        </div>
+
+        <div class="card stack">
+          <div class="between">
+            <h3>Players (<span id="lobbyCount">1/2</span>)</h3>
+            <button id="fillBotsBtn" class="btn sm">Fill with Bots</button>
+          </div>
+          <div id="lobbySlots" class="stack" style="gap:8px"></div>
+        </div>
+
+        <div class="card stack">
+          <h3>Anime Roster</h3>
+          <div class="search-wrap">
+            <input id="animeSearch" type="search" placeholder="Search any anime (e.g. Bleach, Naruto, One Piece)..." autocomplete="off" />
+            <div id="suggestBox" class="suggest"></div>
+          </div>
+          <div class="between">
+            <span class="sub">Selected: <strong id="selectedAnime">Bleach</strong> (<span id="selectedSource">builtin</span>)</span>
+            <label style="display:flex; align-items:center; gap:6px; margin:0; cursor:pointer">
+              <input id="powerToggle" type="checkbox" checked style="width:auto" />
+              Show power during auction
+            </label>
+          </div>
+        </div>
+
+        <div class="between">
+          <p id="lobbyHint" class="sub">Waiting for players to join...</p>
+          <button id="startBtn" class="btn brand lg" disabled>Start Auction</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- GAME -->
+    <section id="viewGame" class="view">
+      <div class="stack">
+        <div id="playersGrid" class="players-grid"></div>
+
+        <div class="card stack" style="gap:8px; padding:12px 14px">
+          <div class="between">
+            <span style="font-size:12px; font-weight:700">Your Squad (<span id="mySquadCount">0/7</span>)</span>
+            <span class="sub">Total Power: <strong id="mySquadPwr">0</strong></span>
+          </div>
+          <div id="mySquadStrip" class="squad-strip"></div>
+        </div>
+
+        <div class="between">
+          <div>
+            <div id="turnLine" style="font-size:15px; font-weight:800">Player 1 to pick</div>
+            <p class="sub"><span id="gameAnime">Bleach</span> · <span id="leftCount">30</span> tiles left · Pick to take up to 7</p>
+          </div>
+          <div class="row">
+            <button id="finishEarlyBtn" class="btn sm danger" style="display:none">End Auction</button>
+            <button id="leaveGameBtn" class="btn sm">Leave</button>
+          </div>
+        </div>
+
+        <div id="boardGrid" class="board"></div>
+      </div>
+    </section>
+
+    <!-- RESULTS -->
+    <section id="viewResults" class="view">
+      <div class="stack">
+        <div class="card between">
+          <div>
+            <p class="sub">Final Standings · Score Battle</p>
+            <h2 id="winnerText" style="font-size:22px">Winner</h2>
+          </div>
+          <div class="row">
+            <button id="playAgainBtn" class="btn brand">Play Again</button>
+            <button id="homeBtn" class="btn">Home</button>
+          </div>
+        </div>
+        <div id="resultsList" class="stack" style="gap:8px"></div>
+        <div id="squadBreakdowns" class="stack" style="gap:10px"></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="eventBar"></div>
+
+  <!-- REVEAL / AUCTION MODAL -->
+  <div id="modalOverlay" class="overlay">
+    <div id="modalCard" class="modal">
+      <div class="char-top">
+        <img id="mImg" class="avatar" alt="" style="display:none" />
+        <div id="mPh" class="avatar">?</div>
+        <div style="flex:1; min-width:0">
+          <div class="row" style="gap:6px">
+            <span id="mTier" class="tier-badge tier-B">B</span>
+            <span id="mMeta" class="sub">#1 · Main</span>
+          </div>
+          <div id="mName" class="char-name">Character</div>
+        </div>
+      </div>
+
+      <div id="pwrMeterWrap" class="pwr-meter-wrap">
+        <div class="pwr-label">
+          <span>Anime Power</span>
+          <span id="mPower">—</span>
+        </div>
+        <div class="pwr-track">
+          <div id="mPwrBar" class="pwr-fill"></div>
+        </div>
+        <div id="mPwrBreak" class="sub" style="margin-top:5px; font-size:11px; text-align:right"></div>
+      </div>
+
+      <div class="stats-row">
+        <div class="stat-box"><span>Current Bid</span><strong id="mBid">$0</strong></div>
+        <div class="stat-box"><span>High Bidder</span><strong id="mLeader">—</strong></div>
+      </div>
+
+      <p id="mPrompt" class="sub" style="margin-top:12px; text-align:center; font-weight:600; font-size:13px"></p>
+      <div id="mActions" class="actions"></div>
+    </div>
+  </div>
+
+  <script>
+    const socket = io();
+    const clientId = localStorage.getItem('aa_cid') || (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2));
+    localStorage.setItem('aa_cid', clientId);
+
+    const $ = (id) => document.getElementById(id);
+    let room = null;
+    let mySeat = null;
+    let selectedSize = 2;
+    let searchTimer = null;
+    let lastEventSeq = 0;
+    let eventTimer = null;
+    let soundOn = localStorage.getItem('aa_sound') !== 'off';
+    let lastRevealedKey = null;
+
+    // ---------------------------------------------------------
+    // Web Audio API Sound Engine (100% free, zero audio files)
+    // ---------------------------------------------------------
+    let audioCtx = null;
+    function ensureAudio() {
+      if (!soundOn) return null;
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      return audioCtx;
+    }
+    document.addEventListener('pointerdown', ensureAudio, { passive: true });
+
+    function tone(freq, dur = 0.09, type = 'triangle', vol = 0.09, delay = 0, endFreq = null) {
+      const ctx = ensureAudio();
+      if (!ctx) return;
+      const now = ctx.currentTime + delay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, now + dur);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(vol, now + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + dur + 0.02);
+    }
+
+    const sfx = {
+      click: () => tone(520, 0.05, 'sine', 0.06, 0, 380),
+      reveal(tier) {
+        if (tier === 'S') {
+          tone(523, 0.14, 'triangle', 0.1, 0);
+          tone(659, 0.14, 'triangle', 0.1, 0.08);
+          tone(784, 0.18, 'triangle', 0.11, 0.16);
+          tone(1047, 0.32, 'sine', 0.12, 0.24);
+        } else if (tier === 'A') {
+          tone(440, 0.11, 'triangle', 0.09, 0);
+          tone(554, 0.13, 'triangle', 0.09, 0.08);
+          tone(659, 0.2, 'sine', 0.1, 0.16);
+        } else if (tier === 'B') {
+          tone(392, 0.09, 'triangle', 0.07, 0);
+          tone(494, 0.14, 'triangle', 0.07, 0.07);
+        } else {
+          tone(280, 0.14, 'sine', 0.06, 0, 210);
+        }
+      },
+      bid(amount = 1) {
+        const base = Math.min(920, 440 + amount * 22);
+        tone(base, 0.07, 'triangle', 0.08, 0, base * 1.15);
+      },
+      pass: () => tone(300, 0.11, 'sine', 0.06, 0, 190),
+      sold(tier) {
+        tone(659, 0.09, 'triangle', 0.1, 0);
+        tone(988, 0.22, 'sine', 0.11, 0.08);
+        if (tier === 'S') tone(1319, 0.28, 'sine', 0.09, 0.16);
+      },
+      start() {
+        tone(440, 0.08, 'triangle', 0.08, 0);
+        tone(554, 0.08, 'triangle', 0.08, 0.08);
+        tone(659, 0.18, 'triangle', 0.09, 0.16);
+      },
+      win() {
+        [523, 659, 784, 1047, 784, 1047].forEach((f, i) => {
+          tone(f, i === 5 ? 0.45 : 0.13, 'triangle', 0.1, i * 0.1);
+        });
+      }
+    };
+
+    function updateSoundBtn() {
+      $('soundBtn').textContent = soundOn ? '🔊 Sound' : '🔇 Muted';
+    }
+    updateSoundBtn();
+    $('soundBtn').onclick = () => {
+      soundOn = !soundOn;
+      localStorage.setItem('aa_sound', soundOn ? 'on' : 'off');
+      updateSoundBtn();
+      if (soundOn) sfx.click();
+    };
+
+    // ---------------------------------------------------------
+    // Confetti burst (lightweight canvas)
+    // ---------------------------------------------------------
+    const cCanvas = $('confettiCanvas');
+    const cCtx = cCanvas.getContext('2d');
+    let particles = [];
+    let cRaf = null;
+    function resizeCanvas() {
+      cCanvas.width = window.innerWidth;
+      cCanvas.height = window.innerHeight;
+    }
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
+
+    function burstConfetti(count = 45) {
+      const colors = ['#f59e0b', '#0f766e', '#2563eb', '#ec4899', '#10b981', '#eab308'];
+      for (let i = 0; i < count; i++) {
+        particles.push({
+          x: window.innerWidth * (0.25 + Math.random() * 0.5),
+          y: window.innerHeight * 0.35,
+          vx: (Math.random() - 0.5) * 10,
+          vy: -Math.random() * 9 - 3,
+          size: 5 + Math.random() * 5,
+          rot: Math.random() * 360,
+          vr: (Math.random() - 0.5) * 14,
+          color: colors[i % colors.length],
+          life: 65 + Math.random() * 35
+        });
+      }
+      if (!cRaf) stepConfetti();
+    }
+    function stepConfetti() {
+      cCtx.clearRect(0, 0, cCanvas.width, cCanvas.height);
+      particles = particles.filter(p => p.life > 0);
+      for (const p of particles) {
+        p.x += p.vx; p.y += p.vy; p.vy += 0.28; p.rot += p.vr; p.life -= 1;
+        cCtx.save();
+        cCtx.translate(p.x, p.y);
+        cCtx.rotate((p.rot * Math.PI) / 180);
+        cCtx.globalAlpha = Math.max(0, Math.min(1, p.life / 30));
+        cCtx.fillStyle = p.color;
+        cCtx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.65);
+        cCtx.restore();
+      }
+      if (particles.length > 0) cRaf = requestAnimationFrame(stepConfetti);
+      else cRaf = null;
+    }
+
+    // Event banner
+    function showEvent(text) {
+      const el = $('eventBar');
+      el.textContent = text;
+      el.classList.add('show');
+      if (eventTimer) clearTimeout(eventTimer);
+      eventTimer = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    // Theme switch
+    const savedTheme = localStorage.getItem('aa_theme') || 'light';
+    document.documentElement.setAttribute('data-theme', savedTheme);
+    $('themeBtn').textContent = savedTheme === 'dark' ? 'Light' : 'Dark';
+    $('themeBtn').onclick = () => {
+      sfx.click();
+      const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      localStorage.setItem('aa_theme', next);
+      $('themeBtn').textContent = next === 'dark' ? 'Light' : 'Dark';
+    };
+
+    // Prefill invite link ?room=CODE
+    const urlRoom = new URLSearchParams(location.search).get('room');
+    if (urlRoom) $('joinCode').value = urlRoom.toUpperCase().slice(0, 6);
+
+    function showErr(msg) {
+      const el = $('errBox');
+      el.textContent = msg;
+      el.style.display = msg ? 'block' : 'none';
+      if (msg) setTimeout(() => { el.style.display = 'none'; }, 3500);
+    }
+
+    function showView(name) {
+      document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+      $(name).classList.add('active');
+    }
+
+    function esc(s) {
+      return String(s || '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    function powerSum(p) { return (p.squad || []).reduce((s, x) => s + (x.power || 0), 0); }
+
+    // Size buttons
+    $('sizeBtns').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-size]');
+      if (!btn) return;
+      sfx.click();
+      selectedSize = Number(btn.dataset.size);
+      $('sizeBtns').querySelectorAll('button').forEach(b => b.classList.toggle('active', b === btn));
+    });
+
+    // Home actions
+    $('createBtn').onclick = () => {
+      sfx.click();
+      socket.emit('create_room', { name: $('hostName').value.trim() || 'Player 1', playerCount: selectedSize, clientId });
+    };
+    $('randomBtn').onclick = () => {
+      sfx.click();
+      socket.emit('random_match', { name: $('hostName').value.trim() || 'Player', playerCount: selectedSize, clientId });
+    };
+    $('joinBtn').onclick = () => {
+      sfx.click();
+      const code = $('joinCode').value.trim().toUpperCase();
+      if (!code) return showErr('Enter a room code.');
+      socket.emit('join_room', { code, name: $('joinName').value.trim() || 'Guest', clientId });
+    };
+
+    // Lobby actions
+    $('copyCodeBtn').onclick = () => {
+      if (!room) return;
+      sfx.click();
+      navigator.clipboard?.writeText(room.code);
+      $('copyCodeBtn').textContent = 'Copied!';
+      setTimeout(() => { $('copyCodeBtn').textContent = 'Copy Code'; }, 1200);
+    };
+    $('copyLinkBtn').onclick = () => {
+      if (!room) return;
+      sfx.click();
+      const link = `${location.origin}${location.pathname}?room=${room.code}`;
+      navigator.clipboard?.writeText(link);
+      $('copyLinkBtn').textContent = 'Copied!';
+      setTimeout(() => { $('copyLinkBtn').textContent = 'Copy Link'; }, 1200);
+    };
+    $('fillBotsBtn').onclick = () => { sfx.click(); socket.emit('fill_bots'); };
+    $('startBtn').onclick = () => { sfx.start(); socket.emit('start_auction'); };
+    $('powerToggle').onchange = (e) => { sfx.click(); socket.emit('toggle_power', { show: e.target.checked }); };
+    $('leaveLobbyBtn').onclick = $('leaveGameBtn').onclick = $('homeBtn').onclick = () => {
+      sfx.click();
+      socket.emit('leave_room');
+      room = null; mySeat = null; lastRevealedKey = null;
+      $('modalOverlay').classList.remove('open');
+      showView('viewHome');
+    };
+    $('finishEarlyBtn').onclick = () => { sfx.click(); socket.emit('finish_early'); };
+    $('playAgainBtn').onclick = () => { sfx.click(); socket.emit('play_again'); };
+
+    // Live AniList search autocomplete
+    $('animeSearch').addEventListener('input', () => {
+      const q = $('animeSearch').value.trim();
+      clearTimeout(searchTimer);
+      if (q.length < 2) { $('suggestBox').classList.remove('open'); return; }
+      searchTimer = setTimeout(async () => {
+        try {
+          const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+          const data = await res.json();
+          const box = $('suggestBox');
+          if (!data.results || !data.results.length) { box.classList.remove('open'); return; }
+          box.innerHTML = data.results.map(m => `
+            <div class="suggest-item" data-id="${m.id}" data-title="${esc(m.title)}">
+              <span>${esc(m.title)}</span>
+              <span class="sub">${m.year || ''}</span>
+            </div>
+          `).join('');
+          box.classList.add('open');
+        } catch {}
+      }, 240);
+    });
+    $('suggestBox').addEventListener('click', (e) => {
+      const item = e.target.closest('.suggest-item');
+      if (!item) return;
+      sfx.click();
+      $('animeSearch').value = item.dataset.title;
+      $('suggestBox').classList.remove('open');
+      socket.emit('set_anime', { mediaId: Number(item.dataset.id), search: item.dataset.title });
+    });
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.search-wrap')) $('suggestBox').classList.remove('open');
+    });
+
+    // Socket listeners
+    socket.on('error_msg', ({ message }) => showErr(message));
+    socket.on('room_joined', ({ seat }) => { mySeat = seat; });
+    socket.on('room_state', (state) => {
+      room = state;
+      if (state.lastEvent && state.lastEvent.seq > lastEventSeq) {
+        lastEventSeq = state.lastEvent.seq;
+        handleLiveEvent(state.lastEvent);
+      }
+      render();
+    });
+
+    function handleLiveEvent(ev) {
+      if (ev.type === 'start') {
+        sfx.start();
+        showEvent('Auction started!');
+      } else if (ev.type === 'reveal') {
+        sfx.reveal(ev.tier);
+      } else if (ev.type === 'bid') {
+        sfx.bid(ev.amount);
+        showEvent(`${ev.bidderName} bid $${ev.amount}`);
+      } else if (ev.type === 'pass') {
+        sfx.pass();
+      } else if (ev.type === 'sold') {
+        sfx.sold(ev.tier);
+        showEvent(`SOLD! ${ev.winnerName} got ${ev.charName} for $${ev.price}`);
+        if (ev.tier === 'S' || ev.winnerIdx === mySeat) burstConfetti(ev.tier === 'S' ? 55 : 22);
+      } else if (ev.type === 'skipped') {
+        sfx.pass();
+        showEvent(`${ev.charName} skipped`);
+      } else if (ev.type === 'finished') {
+        sfx.win();
+        burstConfetti(110);
+      }
+    }
+
+    function render() {
+      if (!room) return;
+      const isHost = mySeat === 0;
+      const maxSquad = room.maxSquad || 7;
+
+      if (room.view === 'lobby') {
+        showView('viewLobby');
+        $('modalOverlay').classList.remove('open');
+        $('lobbyCode').textContent = room.code;
+        const filled = room.players.filter(p => !p.isEmpty).length;
+        $('lobbyCount').textContent = `${filled}/${room.playerCount}`;
+        $('selectedAnime').textContent = room.animeTitle;
+        $('selectedSource').textContent = room.animeSource;
+        $('powerToggle').checked = room.showPowerInAuction;
+        $('powerToggle').disabled = !isHost;
+        $('animeSearch').disabled = !isHost;
+        $('fillBotsBtn').style.display = isHost && filled < room.playerCount ? 'inline-flex' : 'none';
+        $('startBtn').style.display = isHost ? 'inline-flex' : 'none';
+        $('startBtn').disabled = filled < room.playerCount;
+        $('lobbyHint').textContent = filled < room.playerCount
+          ? `Waiting for ${room.playerCount - filled} more player(s)...`
+          : (isHost ? 'All players ready — press Start!' : 'Waiting for host to start...');
+        $('lobbySlots').innerHTML = room.players.map((p, i) => `
+          <div class="slot ${p.isEmpty ? '' : 'filled'}">
+            <span>${p.isEmpty ? `Slot ${i + 1} · Open` : `${esc(p.name)}${i === 0 ? ' (Host)' : ''}${p.isBot ? ' · Bot' : ''}`}</span>
+            <span class="sub">${p.isEmpty ? '—' : 'Ready'}</span>
+          </div>
+        `).join('');
+        return;
+      }
+
+      if (room.view === 'game') {
+        showView('viewGame');
+        const hiddenLeft = room.board.filter(t => t.status === 'hidden').length;
+        $('gameAnime').textContent = room.animeTitle;
+        $('leftCount').textContent = hiddenLeft;
+        $('finishEarlyBtn').style.display = isHost ? 'inline-flex' : 'none';
+
+        const turnP = room.players[room.turnIdx];
+        $('turnLine').textContent = room.phase === 'pick'
+          ? (room.turnIdx === mySeat ? '🎯 Your turn — pick a number!' : `${turnP?.name || 'Player'} is picking...`)
+          : `Bidding on #${room.activeTileNum}`;
+
+        $('playersGrid').innerHTML = room.players.map((p, i) => {
+          const isTurn = (room.phase === 'pick' || room.phase === 'picker_decision') ? room.turnIdx === i : room.biddingTurnIdx === i;
+          const pips = Array.from({ length: maxSquad }, (_, idx) => `<span class="p-pip ${idx < p.squad.length ? 'on' : ''}"></span>`).join('');
+          return `
+            <div class="p-card ${isTurn ? 'turn' : ''}">
+              <div class="p-top"><span>${esc(p.name)}${i === mySeat ? ' (You)' : ''}</span><span class="p-budget">$${p.budget}</span></div>
+              <div class="p-slots">${pips}</div>
+              <div class="p-meta"><span>${p.squad.length}/${maxSquad} · Skips: ${p.skipsLeft}</span><span>PWR: ${room.showPowerInAuction ? powerSum(p) : '—'}</span></div>
+            </div>
+          `;
+        }).join('');
+
+        // My squad strip
+        const me = room.players[mySeat] || { squad: [] };
+        $('mySquadCount').textContent = `${me.squad.length}/${maxSquad}`;
+        $('mySquadPwr').textContent = room.showPowerInAuction ? powerSum(me) : '—';
+        $('mySquadStrip').innerHTML = Array.from({ length: maxSquad }, (_, idx) => {
+          const c = me.squad[idx];
+          if (!c) return `<div class="sq-slot">Slot ${idx + 1}</div>`;
+          return `
+            <div class="sq-slot filled">
+              <span class="tier-badge tier-${c.tier || 'C'}" style="height:18px;font-size:9px;min-width:18px;padding:0 5px">${c.tier || 'C'}</span>
+              <span class="sq-name">${esc(c.name)}</span>
+              <span class="sq-pwr">${room.showPowerInAuction ? `${c.power}/100` : `$${c.price}`}</span>
+            </div>
+          `;
+        }).join('');
+
+        const canPick = room.phase === 'pick' && room.turnIdx === mySeat;
+        $('boardGrid').innerHTML = room.board.map(t => {
+          const owner = t.ownerIdx != null ? room.players[t.ownerIdx] : null;
+          if (t.status === 'sold') {
+            return `<button class="tile sold" disabled title="${esc(t.char.name)} (${t.char.power}/100) — ${esc(owner?.name || '')} $${t.price}"><span>#${t.num}</span><span class="tile-sub">$${t.price}</span></button>`;
+          }
+          if (t.status === 'skipped') {
+            return `<button class="tile skipped" disabled title="${esc(t.char.name)} (skipped)">#${t.num}</button>`;
+          }
+          const dis = t.status !== 'hidden' || !canPick;
+          return `<button class="tile ${t.status}" data-num="${t.num}" ${dis ? 'disabled' : ''}>${t.num}</button>`;
+        }).join('');
+
+        $('boardGrid').onclick = (e) => {
+          const b = e.target.closest('button[data-num]');
+          if (!b || b.disabled) return;
+          sfx.click();
+          socket.emit('pick_tile', { num: Number(b.dataset.num) });
+        };
+
+        renderModal();
+        return;
+      }
+
+      if (room.view === 'results') {
+        showView('viewResults');
+        $('modalOverlay').classList.remove('open');
+        const ranked = room.players.map((p, i) => ({ ...p, seat: i, pwr: powerSum(p) })).sort((a, b) => b.pwr - a.pwr || b.budget - a.budget);
+        $('winnerText').textContent = `🏆 ${ranked[0].name} wins · ${ranked[0].pwr} power`;
+        $('resultsList').innerHTML = ranked.map((p, r) => `
+          <div class="rank-row ${r === 0 ? 'winner' : ''}">
+            <span>${r === 1 ? '🥈' : r === 0 ? '🥇' : r === 2 ? '🥉' : `${r + 1}.`} ${esc(p.name)} <span class="sub">(${p.squad.length}/${maxSquad})</span></span>
+            <span>${p.pwr} PWR · $${p.budget} left</span>
+          </div>
+        `).join('');
+        $('squadBreakdowns').innerHTML = ranked.map(p => `
+          <div class="card">
+            <div class="between" style="margin-bottom:6px">
+              <h3>${esc(p.name)}</h3>
+              <span class="pill">${p.pwr} PWR</span>
+            </div>
+            <div>${p.squad.length ? p.squad.map(c => `<span class="res-chip"><span class="tier-badge tier-${c.tier || 'C'}" style="height:17px;font-size:9px;min-width:17px;padding:0 4px">${c.tier || 'C'}</span>${esc(c.name)} · ${c.power}/100 · $${c.price}</span>`).join('') : '<span class="sub">No characters drafted</span>'}</div>
+          </div>
+        `).join('');
+      }
+    }
+
+    function renderModal() {
+      const tile = room.activeTileNum != null ? room.board.find(t => t.num === room.activeTileNum) : null;
+      if (!tile || room.phase === 'pick') {
+        $('modalOverlay').classList.remove('open');
+        lastRevealedKey = null;
+        return;
+      }
+      const ch = tile.char;
+      const tier = ch.tier || 'B';
+      const showPwr = room.showPowerInAuction;
+
+      $('modalOverlay').classList.add('open');
+      $('modalCard').className = `modal${tier === 'S' && showPwr ? ' tier-glow-S' : ''}`;
+      $('mName').textContent = ch.name;
+      $('mMeta').textContent = `#${tile.num} · ${ch.role === 'MAIN' ? 'Main Cast' : 'Supporting'}`;
+      $('mTier').textContent = showPwr ? `Tier ${tier}` : '?';
+      $('mTier').className = `tier-badge ${showPwr ? `tier-${tier}` : 'tier-C'}`;
+      $('mPower').textContent = showPwr ? `${ch.power}/100` : 'Hidden';
+      const brk = ch.breakdown;
+      $('mPwrBreak').textContent = (showPwr && brk) ? `Lore ${brk.lore} (75%) · Pop ${brk.pop} (15%) · Review ${brk.review} (10%)` : '';
+
+      const revealKey = `${room.code}-${tile.num}`;
+      const bar = $('mPwrBar');
+      bar.className = `pwr-fill ${showPwr ? tier : 'C'}`;
+      if (lastRevealedKey !== revealKey) {
+        lastRevealedKey = revealKey;
+        bar.style.width = '0%';
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            bar.style.width = showPwr ? `${Math.max(4, Math.min(100, ch.power))}%` : '0%';
+          });
+        });
+      } else {
+        bar.style.width = showPwr ? `${Math.max(4, Math.min(100, ch.power))}%` : '0%';
+      }
+
+      $('mBid').textContent = `$${room.currentBid}`;
+      $('mLeader').textContent = room.highBidderIdx != null ? room.players[room.highBidderIdx].name : '—';
+
+      if (ch.image) {
+        $('mImg').src = ch.image;
+        $('mImg').style.display = 'block';
+        $('mPh').style.display = 'none';
+      } else {
+        $('mImg').style.display = 'none';
+        $('mPh').style.display = 'flex';
+        $('mPh').textContent = ch.name.slice(0, 1).toUpperCase();
+      }
+
+      const me = room.players[mySeat];
+      const maxSquad = room.maxSquad || 7;
+      const myFull = me && me.squad.length >= maxSquad;
+      const actions = $('mActions');
+      actions.innerHTML = '';
+
+      if (room.phase === 'picker_decision') {
+        const picker = room.players[room.turnIdx];
+        if (room.turnIdx === mySeat) {
+          $('mPrompt').textContent = myFull
+            ? 'Your squad is full (7/7). Pass to others.'
+            : `Your pick! Open bidding or skip (${me.skipsLeft} skips left).`;
+          if (!myFull) {
+            [1, 2, 5].forEach(a => {
+              const b = document.createElement('button');
+              b.className = a === 1 ? 'btn brand' : 'btn';
+              b.textContent = `Open $${a}`;
+              b.disabled = me.budget < a;
+              b.onclick = () => socket.emit('picker_bid', { amount: a });
+              actions.appendChild(b);
+            });
+          }
+          const sk = document.createElement('button');
+          sk.className = 'btn danger';
+          sk.textContent = 'Skip';
+          sk.onclick = () => socket.emit('picker_skip');
+          actions.appendChild(sk);
+        } else {
+          $('mPrompt').textContent = `Waiting for ${picker.name} to open or skip...`;
+        }
+      } else if (room.phase === 'takeover') {
+        const actor = room.players[room.biddingTurnIdx];
+        if (room.biddingTurnIdx === mySeat && !myFull) {
+          $('mPrompt').textContent = `${room.players[room.turnIdx].name} skipped! Take it?`;
+          [1, 2, 5].forEach(a => {
+            const b = document.createElement('button');
+            b.className = a === 1 ? 'btn brand' : 'btn';
+            b.textContent = `Take $${a}`;
+            b.disabled = me.budget < a;
+            b.onclick = () => socket.emit('takeover_bid', { amount: a });
+            actions.appendChild(b);
+          });
+          const ps = document.createElement('button');
+          ps.className = 'btn danger';
+          ps.textContent = 'Pass';
+          ps.onclick = () => socket.emit('takeover_pass');
+          actions.appendChild(ps);
+        } else {
+          $('mPrompt').textContent = `Waiting for ${actor?.name || 'player'}...`;
+        }
+      } else if (room.phase === 'bidding') {
+        const actor = room.players[room.biddingTurnIdx];
+        if (room.biddingTurnIdx === mySeat && !myFull) {
+          $('mPrompt').textContent = `Raise above $${room.currentBid} or pass.`;
+          [1, 2, 5].forEach(inc => {
+            const target = room.currentBid + inc;
+            const b = document.createElement('button');
+            b.className = inc === 1 ? 'btn brand' : 'btn';
+            b.textContent = `+$${inc} ($${target})`;
+            b.disabled = me.budget < target;
+            b.onclick = () => socket.emit('raise_bid', { amount: inc });
+            actions.appendChild(b);
+          });
+          const ps = document.createElement('button');
+          ps.className = 'btn danger';
+          ps.textContent = 'Pass';
+          ps.onclick = () => socket.emit('pass_bid');
+          actions.appendChild(ps);
+        } else {
+          $('mPrompt').textContent = `Waiting for ${actor?.name || 'player'} to bid...`;
+        }
+      }
+    }
+  </script>
+</body>
+</html>
